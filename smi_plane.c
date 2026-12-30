@@ -116,7 +116,6 @@ static void smi_cursor_atomic_update(struct drm_plane *plane, struct drm_plane_s
 	int x, y;
 	int width;
 	disp_control_t disp_ctrl;
-	int i, ctrl_index = 0, max_enc = 0;	
 	struct smi_device *sdev = plane->dev->dev_private;
 	struct smi_plane *smi_plane = to_smi_plane(plane);
 #if LINUX_VERSION_CODE < KERNEL_VERSION(5, 18, 0)
@@ -147,27 +146,7 @@ static void smi_cursor_atomic_update(struct drm_plane *plane, struct drm_plane_s
 	struct iosys_map src_map = shadow_plane_state->data[0];
 	const u8 *src = src_map.vaddr;
 #endif
-	max_enc = MAX_ENCODER(sdev->specId);
-	for(i = 0;i < max_enc; i++)
-	{
-		if(crtc == sdev->smi_enc_tab[i]->crtc)
-		{
-			ctrl_index = i;
-			break;
-		}
-	}
-	
-
-	disp_ctrl = (ctrl_index == CHANNEL1_CTRL)?CHANNEL1_CTRL:CHANNEL0_CTRL;
-	
-	if(sdev->specId == SPC_SM768){
-		if(ctrl_index >= MAX_CRTC_768)  //calc which path should we use for HDMI.
-	{
-		disp_ctrl = (disp_control_t)smi_calc_hdmi_ctrl(sdev->m_connector);
-	}
-	}else if(sdev->specId == SPC_SM770){
-		disp_ctrl = (disp_control_t)smi_encoder_crtc_index_changed(ctrl_index);
-	}
+	disp_ctrl = smi_crtc_display_ctrl(crtc);
 	/* cursor offset */
 	if (sdev->specId == SPC_SM750)
 		dst_off = (SM750_MAX_MODE_SIZE * (disp_ctrl + 1)) - (4 * CURSOR_WIDTH * CURSOR_HEIGHT);
@@ -249,33 +228,12 @@ static void smi_cursor_atomic_disable(struct drm_plane *plane,
 #endif
 	disp_control_t disp_ctrl;
 	struct smi_device *sdev = plane->dev->dev_private;	
-	int i, ctrl_index = 0, max_enc = MAX_ENCODER(sdev->specId);
-
-	
 	if (!old_state || !old_state->crtc) {
 		dbg_msg("drm plane:%d not enabled\n", plane->base.id);
 		return;
 	}
 
-	for(i = 0;i < max_enc; i++)
-	{
-		if(old_state->crtc == sdev->smi_enc_tab[i]->crtc)
-		{
-			ctrl_index = i;
-			break;
-		}
-	}
-	disp_ctrl = (ctrl_index == CHANNEL1_CTRL)?CHANNEL1_CTRL:CHANNEL0_CTRL;
-	
-	if(sdev->specId == SPC_SM768){
-		if(ctrl_index >= MAX_CRTC_768)  //calc which path should we use for HDMI.
-	{
-		disp_ctrl = (disp_control_t)smi_calc_hdmi_ctrl(sdev->m_connector);
-	}
-	}else if(sdev->specId == SPC_SM770){
-		disp_ctrl = (disp_control_t)smi_encoder_crtc_index_changed(ctrl_index);
-	}
-
+	disp_ctrl = smi_crtc_display_ctrl(old_state->crtc);
 		
 	if (sdev->specId == SPC_SM750) {
 		ddk750_enableCursor(disp_ctrl, 0);
@@ -428,7 +386,6 @@ static void smi_primary_plane_atomic_update(struct drm_plane *plane, struct drm_
 	struct drm_crtc *crtc;
 	int dst_off, offset, x;
 	unsigned int buffer_size =0;
-	int i, ctrl_index = 0, max_enc = 0;
 	disp_control_t disp_ctrl;
 	int pitch_align = 0;
 	struct smi_device *sdev = plane->dev->dev_private;	
@@ -440,27 +397,7 @@ static void smi_primary_plane_atomic_update(struct drm_plane *plane, struct drm_
 		return;
 
 	crtc = plane_state->crtc;
-
-	max_enc = MAX_ENCODER(sdev->specId);
-
-	for(i = 0;i < max_enc; i++)
-	{
-		if(plane_state->crtc == sdev->smi_enc_tab[i]->crtc)
-		{
-			ctrl_index = i;
-			break;
-		}
-	}
-	disp_ctrl = (ctrl_index == CHANNEL1_CTRL)?CHANNEL1_CTRL:CHANNEL0_CTRL;
-
-	if(sdev->specId == SPC_SM768){
-		if(ctrl_index >= MAX_CRTC_768)  //calc which path should we use for HDMI.
-		{
-		disp_ctrl = (disp_control_t)smi_calc_hdmi_ctrl(sdev->m_connector);
-		}
-	}else if(sdev->specId == SPC_SM770){
-		disp_ctrl = (disp_control_t)smi_encoder_crtc_index_changed(ctrl_index);
-	}
+	disp_ctrl = smi_crtc_display_ctrl(crtc);
 
 	x = (plane_state->src_x >> 16);
 	//printk("before smi_handle_damage dc%d x:%d  y:%d\n",disp_ctrl,x,y);
@@ -469,7 +406,7 @@ static void smi_primary_plane_atomic_update(struct drm_plane *plane, struct drm_
 		dst_off = 0;  /* with shmem, the primary plane is always at offset 0 */
 	if(disp_ctrl == 1) {
 		if (sdev->specId == SPC_SM768) 
-				dst_off = SM768_MAX_MODE_SIZE; //the second DC is at offset 32MB
+			dst_off = SM768_MAX_MODE_SIZE;
 		else if (sdev->specId == SPC_SM750) 
 				dst_off = SM750_MAX_MODE_SIZE; //the second DC is at offset 8MB	
 		else if (sdev->specId == SPC_SM770) 
@@ -489,7 +426,7 @@ static void smi_primary_plane_atomic_update(struct drm_plane *plane, struct drm_
 	{
 
 		if (sdev->specId == SPC_SM768)
-			buffer_size = SM768_MAX_MODE_SIZE / 2; // the second DC is at offset 32MB
+			buffer_size = SM768_MAX_MODE_SIZE / 2;
 		else if (sdev->specId == SPC_SM750)
 			buffer_size = SM750_MAX_MODE_SIZE / 2; // the second DC is at offset 8MB
 		else if (sdev->specId == SPC_SM770)

@@ -8,6 +8,7 @@
 
 #include "smi_ver.h"
 
+#include <linux/mutex.h>
 #include <drm/drm_edid.h>
 #include <drm/drm_encoder.h>
 #include <drm/drm_fb_helper.h>
@@ -82,12 +83,14 @@ enum smi_audio_mode {
 #define MAX_CRTC_750 2
 #define MAX_CRTC_768 2
 #define MAX_CRTC_770 3
-#define MAX_CRTC(g_specId) (g_specId == SPC_SM750)? MAX_CRTC_750: (g_specId == SPC_SM768)? MAX_CRTC_768:MAX_CRTC_770
+#define MAX_CRTC(id) (((id) == SPC_SM750) ? MAX_CRTC_750 : \
+		      ((id) == SPC_SM768) ? MAX_CRTC_768 : MAX_CRTC_770)
 
 #define MAX_ENCODER_750 2
 #define MAX_ENCODER_768 3
 #define MAX_ENCODER_770 5
-#define MAX_ENCODER(g_specId) (g_specId == SPC_SM750)? MAX_ENCODER_750: (g_specId == SPC_SM768)? MAX_ENCODER_768:MAX_ENCODER_770
+#define MAX_ENCODER(id) (((id) == SPC_SM750) ? MAX_ENCODER_750 : \
+			 ((id) == SPC_SM768) ? MAX_ENCODER_768 : MAX_ENCODER_770)
 
 
 #define SM768_MAX_MODE_SIZE (80<<20)
@@ -152,6 +155,10 @@ struct smi_device {
 	
 	int m_connector;  
 	//bit 0: DVI, bit 1: VGA, bit 2: HDMI, bit 3: HDMI1, bit 4: HDMI2, bit 5: DP, bit 6: DP1
+	struct mutex hdmi_lock;
+	bool hdmi_blocked; /* SM768: both fixed outputs are connected. */
+	bool hdmi_active;  /* HDMI enabled by DRM, possibly muted by priority. */
+	bool hdmi_muted;   /* Restore only if DRM has not disabled HDMI. */
 
 	struct drm_encoder *smi_enc_tab[MAX_ENCODER_770];
 	struct drm_connector *smi_conn_tab[MAX_ENCODER_770];
@@ -240,7 +247,7 @@ struct drm_plane *smi_plane_init(struct smi_device *cdev, unsigned int possible_
 /* smi_mode.c */
 int smi_modeset_init(struct smi_device *cdev);
 void smi_modeset_fini(struct smi_device *cdev);
-int smi_calc_hdmi_ctrl(int m_connector);
+int smi_crtc_display_ctrl(struct drm_crtc *crtc);
 int smi_encoder_crtc_index_changed(int encoder_index);
 
 #define to_smi_crtc(x) container_of(x, struct smi_crtc, base)
