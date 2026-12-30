@@ -543,11 +543,12 @@ static const struct drm_plane_funcs smi_plane_funcs = {
 	.update_plane	= drm_atomic_helper_update_plane,
 	.disable_plane	= drm_atomic_helper_disable_plane,
 	.destroy = drm_plane_cleanup,
+#if LINUX_VERSION_CODE > KERNEL_VERSION(5,18,0)
+	DRM_GEM_SHADOW_PLANE_FUNCS,
+#else
 	.reset = drm_atomic_helper_plane_reset,
 	.atomic_duplicate_state = drm_atomic_helper_plane_duplicate_state,
 	.atomic_destroy_state	= drm_atomic_helper_plane_destroy_state,
-#if LINUX_VERSION_CODE > KERNEL_VERSION(5,18,0)
- 	DRM_GEM_SHADOW_PLANE_FUNCS,
 #endif
 };
 
